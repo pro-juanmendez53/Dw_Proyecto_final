@@ -206,7 +206,7 @@ export async function getChatHistoryByCourse(req, res) {
     // Verificar que el curso pertenece al usuario
     const { data: course, error: courseError } = await supabase
       .from('courses')
-      .select('id, name, user_id')
+      .select('id, course_name, user_id')
       .eq('id', courseId)
       .single();
 
