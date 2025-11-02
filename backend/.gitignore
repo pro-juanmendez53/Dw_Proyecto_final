@@ -15,6 +15,9 @@ uploads/*
 # Scripts
 scripts/
 
+# Documentación
+README.md
+
 # Logs
 *.log
 
