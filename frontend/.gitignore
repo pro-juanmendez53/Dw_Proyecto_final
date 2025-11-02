@@ -1,0 +1,22 @@
+# Variables de entorno
+.env
+.env.local
+.env*.local
+.env.production
+
+# Next.js
+.next/
+out/
+build/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
