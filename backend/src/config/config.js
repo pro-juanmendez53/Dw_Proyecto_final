@@ -4,15 +4,39 @@
  */
 
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-// Cargar variables de entorno
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Cargar variables de entorno desde la raíz del backend
+const envPath = path.resolve(__dirname, '../../.env');
+console.log('📁 Buscando .env en:', envPath);
+const result = dotenv.config({ path: envPath });
+
+if (result.error) {
+  console.error('❌ Error al cargar .env:', result.error);
+} else {
+  console.log('✅ Archivo .env cargado correctamente');
+}
+
+// DEBUG: Mostrar qué variables se cargaron
+console.log('🔍 DEBUG - Variables cargadas:');
+console.log('Todas las variables del .env:');
+console.log('PORT:', process.env.PORT);
+console.log('SUPABASE_URL:', process.env.SUPABASE_URL?.substring(0, 30));
+console.log('SUPABASE_SERVICE_ROLE_KEY:', process.env.SUPABASE_SERVICE_ROLE_KEY ? 'DEFINIDA' : 'NO DEFINIDA');
+console.log('GOOGLE_AI_API_KEY:', process.env.GOOGLE_AI_API_KEY);
+console.log('Primeros 10 chars:', process.env.GOOGLE_AI_API_KEY?.substring(0, 10));
+console.log('\n🔍 Contenido parseado por dotenv:');
+console.log(result.parsed);
 
 // Lista de variables requeridas
 const requiredEnvVars = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
-  // 'GOOGLE_AI_API_KEY' // Temporalmente comentado para pruebas
+  'GOOGLE_AI_API_KEY'
 ];
 
 // Validar que existan las variables críticas

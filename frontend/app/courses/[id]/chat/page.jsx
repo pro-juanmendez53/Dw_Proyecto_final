@@ -49,7 +49,15 @@ export default function ChatPage() {
 
         // Obtener historial de chat
         const historyResponse = await api.get(`/api/chat/history/${courseId}`);
-        setMessages(historyResponse.data);
+        const history = historyResponse.data.data.messages || [];
+        
+        // Formatear mensajes para que tengan la estructura correcta
+        const formattedMessages = history.map(msg => ({
+          ...msg,
+          isUser: msg.role === 'user'
+        }));
+        
+        setMessages(formattedMessages);
       } catch (err) {
         console.error('Error al cargar datos:', err);
         setError('Error al cargar el chat. Por favor intenta de nuevo.');
@@ -68,7 +76,8 @@ export default function ChatPage() {
     // Agregar mensaje del usuario inmediatamente (optimistic update)
     const tempUserMessage = {
       id: `temp-${Date.now()}`,
-      user_message: messageText,
+      role: 'user',
+      content: messageText,
       created_at: new Date().toISOString(),
       isUser: true
     };
@@ -81,21 +90,27 @@ export default function ChatPage() {
         course_id: courseId
       });
 
+      const chatData = response.data.data; // La respuesta está en data.data
+
       // Reemplazar mensaje temporal con la respuesta real
       setMessages(prev => {
         const filtered = prev.filter(m => m.id !== tempUserMessage.id);
         return [
           ...filtered,
           {
-            ...response.data,
-            user_message: messageText,
-            isUser: true,
-            created_at: new Date().toISOString()
+            id: `user-${Date.now()}`,
+            role: 'user',
+            content: chatData.question,
+            created_at: new Date().toISOString(),
+            isUser: true
           },
           {
-            ...response.data,
-            isUser: false,
-            created_at: new Date().toISOString()
+            id: `assistant-${Date.now()}`,
+            role: 'assistant',
+            content: chatData.answer,
+            sources: chatData.sources,
+            created_at: new Date().toISOString(),
+            isUser: false
           }
         ];
       });
@@ -217,7 +232,7 @@ export default function ChatPage() {
                   <ChatMessage 
                     key={message.id || index} 
                     message={message} 
-                    isUser={message.isUser || !message.ai_response}
+                    isUser={message.isUser}
                   />
                 ))}
                 <div ref={messagesEndRef} />

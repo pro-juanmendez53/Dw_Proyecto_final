@@ -9,7 +9,7 @@ export default function ChatMessage({ message, isUser }) {
     return (
       <div className="flex justify-end mb-4">
         <div className="max-w-[70%] bg-blue-500 text-white rounded-lg px-4 py-3 shadow-sm">
-          <p className="text-sm whitespace-pre-wrap">{message.user_message}</p>
+          <p className="text-sm whitespace-pre-wrap">{message.content}</p>
           <span className="text-xs text-blue-100 mt-1 block">
             {new Date(message.created_at).toLocaleTimeString('es-ES', { 
               hour: '2-digit', 
@@ -31,24 +31,24 @@ export default function ChatMessage({ message, isUser }) {
           </div>
           <div className="flex-1">
             <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
-              {message.ai_response}
+              {message.content}
             </p>
           </div>
         </div>
 
         {/* Fuentes/Contexto usado */}
-        {message.context_chunks && message.context_chunks.length > 0 && (
+        {message.sources && message.sources.length > 0 && (
           <div className="mt-3 pt-3 border-t border-gray-200">
             <p className="text-xs font-semibold text-gray-600 mb-2">
-              📚 Fuentes consultadas ({message.context_chunks.length}):
+              📚 Fuentes consultadas ({message.sources.length}):
             </p>
             <div className="space-y-1">
-              {message.context_chunks.slice(0, 3).map((chunk, idx) => (
+              {message.sources.slice(0, 3).map((source, idx) => (
                 <div key={idx} className="text-xs text-gray-600 bg-white rounded px-2 py-1">
-                  <span className="font-medium">Documento {idx + 1}</span>
-                  {chunk.similarity && (
+                  <span className="font-medium">{source.document_title}</span>
+                  {source.similarity && (
                     <span className="ml-2 text-gray-500">
-                      (Relevancia: {Math.round(chunk.similarity * 100)}%)
+                      (Relevancia: {source.similarity}%)
                     </span>
                   )}
                 </div>

@@ -23,8 +23,11 @@ export async function generateAIResponse(userQuestion, relevantChunks, conversat
     // Construir contexto desde los chunks
     const context = buildContextFromChunks(relevantChunks);
 
-    // Verificar si hay contexto relevante
-    const hasContext = hasRelevantContext(relevantChunks, 0.3);
+    // Verificar si hay contexto relevante (umbral bajo: 25%)
+    const hasContext = hasRelevantContext(relevantChunks, 0.25);
+
+    console.log(`📝 Contexto relevante encontrado: ${hasContext}`);
+    console.log(`📄 Longitud del contexto: ${context.length} caracteres`);
 
     // Construir el prompt
     const prompt = buildRAGPrompt(userQuestion, context, hasContext, conversationHistory);

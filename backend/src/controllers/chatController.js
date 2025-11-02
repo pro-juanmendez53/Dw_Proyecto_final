@@ -56,7 +56,8 @@ export async function sendMessage(req, res) {
       userQuestion,
       course_id,
       5, // Máximo 5 chunks
-      0.3 // Umbral de similitud más bajo para ser inclusivo
+      0.3, // Umbral de similitud más bajo para ser inclusivo
+      userId // ID del usuario
     );
 
     console.log(`📊 Chunks recuperados: ${relevantChunks.length}`);
@@ -64,38 +65,62 @@ export async function sendMessage(req, res) {
     // 2. Obtener historial reciente de conversación (opcional)
     const { data: recentHistory } = await supabase
       .from('chat_history')
-      .select('user_message, ai_response')
+      .select('role, content')
       .eq('user_id', userId)
+      .eq('course_id', course_id || null)
       .order('created_at', { ascending: false })
-      .limit(3);
+      .limit(6); // Últimas 3 conversaciones (user + assistant)
+
+    // Formatear historial (agrupar por pares user/assistant)
+    const formattedHistory = [];
+    if (recentHistory) {
+      const reversed = recentHistory.reverse();
+      for (let i = 0; i < reversed.length; i += 2) {
+        const userMsg = reversed[i];
+        const aiMsg = reversed[i + 1];
+        if (userMsg && aiMsg) {
+          formattedHistory.push({
+            user_message: userMsg.content,
+            ai_response: aiMsg.content
+          });
+        }
+      }
+    }
 
     // 3. Generar respuesta con IA
     const aiResponse = await generateAIResponse(
       userQuestion,
       relevantChunks,
-      recentHistory?.reverse() || []
+      formattedHistory
     );
 
-    // 4. Guardar en historial de chat
-    const { data: chatRecord, error: saveError } = await supabase
-      .from('chat_history')
-      .insert({
+    // 4. Guardar pregunta del usuario y respuesta de IA en historial
+    const messagesToSave = [
+      {
         user_id: userId,
         course_id: course_id || null,
-        user_message: userQuestion,
-        ai_response: aiResponse,
-        context_chunks: relevantChunks.map(c => ({
-          chunk_id: c.id,
-          document_id: c.document_id,
-          similarity: c.similarity
-        }))
-      })
-      .select()
-      .single();
+        role: 'user',
+        content: userQuestion
+      },
+      {
+        user_id: userId,
+        course_id: course_id || null,
+        role: 'assistant',
+        content: aiResponse,
+        model_used: 'gemini-2.0-flash-exp'
+      }
+    ];
+
+    const { data: savedMessages, error: saveError } = await supabase
+      .from('chat_history')
+      .insert(messagesToSave)
+      .select();
 
     if (saveError) {
-      console.error('Error al guardar en historial:', saveError);
+      console.error('❌ Error al guardar en historial:', saveError);
       // No lanzamos error, la respuesta ya fue generada
+    } else {
+      console.log('✅ Mensajes guardados en BD:', savedMessages?.length || 0);
     }
 
     console.log('✅ Respuesta generada y guardada\n');
@@ -109,10 +134,9 @@ export async function sendMessage(req, res) {
         sources: relevantChunks.map(chunk => ({
           document_title: chunk.document_title,
           document_id: chunk.document_id,
-          chunk_preview: chunk.content.substring(0, 150) + '...',
-          similarity: Math.round(chunk.similarity * 100)
-        })),
-        chat_id: chatRecord?.id
+          chunk_preview: chunk.chunk_text?.substring(0, 150) + '...' || 'Sin contenido',
+          similarity: Math.round(chunk.similitud * 100)
+        }))
       }
     });
 
@@ -177,19 +201,33 @@ export async function getChatHistoryByCourse(req, res) {
     const { courseId } = req.params;
     const { limit = 50 } = req.query;
 
+    console.log(`📜 Cargando historial del curso: ${courseId} para usuario: ${userId}`);
+
     // Verificar que el curso pertenece al usuario
     const { data: course, error: courseError } = await supabase
       .from('courses')
-      .select('id, name')
+      .select('id, name, user_id')
       .eq('id', courseId)
-      .eq('user_id', userId)
       .single();
 
+    console.log('🔍 Curso encontrado:', course);
+    console.log('🔍 Error de curso:', courseError);
+
     if (courseError || !course) {
+      console.log('❌ Curso no encontrado');
       return res.status(404).json({
         success: false,
         error: 'Curso no encontrado',
-        message: 'El curso no existe o no tienes permiso para acceder'
+        message: 'El curso no existe'
+      });
+    }
+
+    if (course.user_id !== userId) {
+      console.log(`❌ Sin permiso - Curso pertenece a: ${course.user_id}, pero usuario es: ${userId}`);
+      return res.status(403).json({
+        success: false,
+        error: 'Sin permiso',
+        message: 'No tienes permiso para acceder a este curso'
       });
     }
 
@@ -203,6 +241,8 @@ export async function getChatHistoryByCourse(req, res) {
       .limit(parseInt(limit));
 
     if (error) throw error;
+
+    console.log(`✅ Historial cargado: ${data?.length || 0} mensajes`);
 
     res.status(200).json({
       success: true,

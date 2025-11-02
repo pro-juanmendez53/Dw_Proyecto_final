@@ -13,9 +13,10 @@ import { config } from '../config/config.js';
  * @param {string} courseId - ID del curso (opcional, null para buscar en todos)
  * @param {number} limit - Número máximo de chunks a retornar
  * @param {number} threshold - Umbral de similitud mínimo (0-1)
+ * @param {string} userId - ID del usuario
  * @returns {Promise<Array>} Array de chunks similares con sus similitudes
  */
-export async function searchSimilarChunks(query, courseId = null, limit = null, threshold = 0.5) {
+export async function searchSimilarChunks(query, courseId = null, limit = null, threshold = 0.5, userId = null) {
   try {
     // 1. Generar embedding de la consulta
     console.log(`🔍 Buscando chunks similares para: "${query.substring(0, 50)}..."`);
@@ -25,11 +26,12 @@ export async function searchSimilarChunks(query, courseId = null, limit = null, 
     const maxChunks = limit || config.rag.maxChunksRetrieved;
 
     // 3. Llamar a la función SQL de búsqueda vectorial
+    // Nota: la función espera (query_embedding, usuario_id, limite, umbral_similitud)
     const { data, error } = await supabase.rpc('buscar_chunks_similares', {
       query_embedding: queryEmbedding,
-      match_course_id: courseId,
-      match_count: maxChunks,
-      similarity_threshold: threshold
+      usuario_id: userId,
+      limite: maxChunks,
+      umbral_similitud: threshold
     });
 
     if (error) {
@@ -39,8 +41,21 @@ export async function searchSimilarChunks(query, courseId = null, limit = null, 
 
     console.log(`✅ Encontrados ${data.length} chunks relevantes`);
 
-    // 4. Enriquecer resultados con información del documento
-    const enrichedResults = await enrichChunksWithDocumentInfo(data);
+    // 4. Si se especificó courseId, filtrar solo chunks de ese curso
+    let filteredData = data;
+    if (courseId) {
+      const { data: courseDocuments } = await supabase
+        .from('documents')
+        .select('id')
+        .eq('course_id', courseId);
+      
+      const courseDocIds = courseDocuments.map(d => d.id);
+      filteredData = data.filter(chunk => courseDocIds.includes(chunk.document_id));
+      console.log(`📚 Filtrados a ${filteredData.length} chunks del curso especificado`);
+    }
+
+    // 5. Enriquecer resultados con información del documento
+    const enrichedResults = await enrichChunksWithDocumentInfo(filteredData);
 
     return enrichedResults;
 
@@ -65,7 +80,7 @@ async function enrichChunksWithDocumentInfo(chunks) {
     // Buscar información de documentos
     const { data: documents, error } = await supabase
       .from('documents')
-      .select('id, title, file_name')
+      .select('id, file_name')
       .in('id', documentIds);
 
     if (error) throw error;
@@ -79,7 +94,7 @@ async function enrichChunksWithDocumentInfo(chunks) {
     // Enriquecer chunks
     return chunks.map(chunk => ({
       ...chunk,
-      document_title: docMap[chunk.document_id]?.title || 'Documento desconocido',
+      document_title: docMap[chunk.document_id]?.file_name || 'Documento desconocido',
       document_filename: docMap[chunk.document_id]?.file_name || '',
     }));
 
@@ -103,9 +118,10 @@ export function buildContextFromChunks(chunks) {
   let context = 'Información relevante de los documentos:\n\n';
 
   chunks.forEach((chunk, index) => {
+    const similarity = chunk.similitud || chunk.similarity || 0;
     context += `--- Fragmento ${index + 1} (de "${chunk.document_title || 'documento'}") ---\n`;
     context += `${chunk.chunk_text}\n`;
-    context += `(Relevancia: ${(chunk.similarity * 100).toFixed(1)}%)\n\n`;
+    context += `(Relevancia: ${(similarity * 100).toFixed(1)}%)\n\n`;
   });
 
   return context;
@@ -121,5 +137,6 @@ export function hasRelevantContext(chunks, minSimilarity = 0.5) {
   if (!chunks || chunks.length === 0) return false;
   
   // Al menos un chunk debe superar el umbral
-  return chunks.some(chunk => chunk.similarity >= minSimilarity);
+  // Nota: la función de base de datos devuelve 'similitud' en español
+  return chunks.some(chunk => (chunk.similitud || chunk.similarity) >= minSimilarity);
 }
